@@ -355,7 +355,22 @@
       "title": "Made For You",
       "titleGuest": "Recommended Playlists",
       "subtitle": "Playlists handpicked for your taste",
-      "subtitleGuest": "Popular playlists everyone's listening to"
+      "subtitleGuest": "Popular playlists everyone's listening to",
+      "refresh": "Refresh playlists",
+      "failed": "Could not load recommendations. Try again later.",
+      "empty": "No recommended playlists yet"
+    },
+    "seed": {
+      "heading": "Similar Tracks",
+      "title": "Recommendations based on “{song}”",
+      "play": "Play recommendations",
+      "discover": "Discover from recently played",
+      "next": "Try a different seed track",
+      "hint": "Find tracks similar to a current or recently played NetEase Cloud Music track",
+      "noSeed": "Play a NetEase Cloud Music track to get recommendations",
+      "noOtherSeed": "No other seed tracks yet. Play a different NetEase Cloud Music track and try again.",
+      "empty": "No similar tracks for this song. Try another track.",
+      "failed": "Could not load similar tracks. Try again."
     },
     "radar": {
       "title": "Radar",

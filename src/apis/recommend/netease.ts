@@ -2,7 +2,16 @@ import type { Track } from "@shared/types/player";
 import type { CoverItem } from "@/types/artist";
 import type { NeteaseSong, PersonalFmOptions } from "@shared/types/platform/netease";
 import { netease as neteaseApi } from "@/apis/netease";
-import { songsToTracks, withPicSize, toPlaylist, toArtist, toAlbum } from "@/utils/format/netease";
+import { getWikiSummary, normalizeSongWiki } from "@/apis/song/wiki";
+import {
+  ensureOk,
+  songsToTracks,
+  songToTrack,
+  withPicSize,
+  toPlaylist,
+  toArtist,
+  toAlbum,
+} from "@/utils/format/netease";
 import { playlistToCoverItem, artistToCoverItem, albumToCoverItem } from "@/utils/format/coverItem";
 
 /** 每日推荐歌曲（每日 30 首，需登录） */
@@ -51,6 +60,45 @@ export const submitFmTrash = async (songId: string, playedSec?: number): Promise
   });
 };
 
+/**
+ * 只让首页推荐使用 HTTP(S) 封面，不接受应用内协议或未知类型
+ * @param url - 平台返回的封面
+ */
+const webCover = (url: unknown): string | undefined =>
+  typeof url === "string" && /^https?:\/\//i.test(url) ? url : undefined;
+
+/**
+ * 从百科相似歌曲区块读取首页推荐，不访问个人故事或上报播放
+ * @param seedId - 网易云歌曲播放 ID
+ * @param signal - 作废后不再发起后续 IPC，已发请求由调用方丢弃结果
+ * @returns 按推荐顺序排列的至多六首曲目
+ */
+export const fetchSeedTracks = async (seedId: string, signal?: AbortSignal): Promise<Track[]> => {
+  if (signal?.aborted || !/^[1-9]\d*$/.test(seedId)) return [];
+  const summary = await getWikiSummary(seedId);
+  if (signal?.aborted) return [];
+  const ids = normalizeSongWiki(summary, {})
+    .similarIds.filter((id) => id !== seedId)
+    .slice(0, 6);
+  if (!ids.length) return [];
+  const body = ensureOk(
+    await neteaseApi.song_detail<{ songs?: NeteaseSong[] }>({ ids: ids.join(",") }),
+  );
+  if (signal?.aborted) return [];
+  if (!Array.isArray(body.songs)) throw new Error("无效的网易云歌曲详情响应");
+  const songsById = new Map(body.songs.filter(Boolean).map((song) => [String(song.id), song]));
+  return ids.flatMap((id) => {
+    const song = songsById.get(id);
+    if (!song || typeof song.name !== "string" || !song.name.trim()) return [];
+    const album = song.al ?? song.album;
+    return [
+      songToTrack(
+        album ? { ...song, al: { ...album, picUrl: webCover(album.picUrl) ?? "" } } : song,
+      ),
+    ];
+  });
+};
+
 /** 首页推荐区块展示数 */
 const HOME_GRID_LIMIT = 12;
 /** personalized 拉取数 */
@@ -68,8 +116,8 @@ interface RawRecommendPlaylist {
 const playlistToCover = (raw: RawRecommendPlaylist): CoverItem => ({
   id: String(raw.id),
   title: raw.name,
-  cover: withPicSize(raw.picUrl),
-  subtitle: raw.copywriter || undefined,
+  cover: withPicSize(webCover(raw.picUrl)),
+  subtitle: typeof raw.copywriter === "string" ? raw.copywriter || undefined : undefined,
   trackCount: raw.trackCount ?? 0,
 });
 
@@ -82,17 +130,25 @@ const playlistToCover = (raw: RawRecommendPlaylist): CoverItem => ({
  */
 export const fetchRecommendPlaylists = async (loggedIn: boolean): Promise<CoverItem[]> => {
   const list = loggedIn
-    ? ((await neteaseApi.recommend_resource<{ recommend?: RawRecommendPlaylist[] }>())?.recommend ??
-      [])
-    : ((
+    ? ensureOk(await neteaseApi.recommend_resource<{ recommend?: RawRecommendPlaylist[] }>())
+        .recommend
+    : ensureOk(
         await neteaseApi.personalized<{ result?: RawRecommendPlaylist[] }>({
           limit: PERSONALIZED_FETCH_LIMIT,
-        })
-      )?.result ?? []);
-  return list
-    .filter((raw) => !raw.name.includes("雷达"))
-    .slice(0, HOME_GRID_LIMIT)
-    .map(playlistToCover);
+        }),
+      ).result;
+  if (!Array.isArray(list)) throw new Error("无效的网易云推荐歌单响应");
+  const seen = new Set<string>();
+  const items: CoverItem[] = [];
+  for (const raw of list) {
+    if (!raw || typeof raw.name !== "string" || raw.name.includes("雷达")) continue;
+    const id = String(raw.id);
+    if (!/^[1-9]\d*$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    items.push(playlistToCover(raw));
+    if (items.length >= HOME_GRID_LIMIT) break;
+  }
+  return items;
 };
 
 /** 雷达歌单固定 id（私人 / 会员 / 时光 / 乐迷 / 宝藏 / 新歌 / 神秘） */

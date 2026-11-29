@@ -8,6 +8,7 @@ import { useDailyRecommend } from "@/composables/home/useDailyRecommend";
 import { useContinueListening } from "@/composables/home/useContinueListening";
 import { useQuickActions } from "@/composables/home/useQuickActions";
 import { useHomeDiscover } from "@/composables/home/useHomeDiscover";
+import { useSeedRecommend } from "@/composables/home/useSeedRecommend";
 import { useFloatingPlayerBar } from "@/composables/useFloatingPlayerBar";
 import { navigateToPlaylist } from "@/utils/navigate";
 import * as player from "@/core/player";
@@ -41,15 +42,43 @@ const {
   recommendPlaylists,
   recommendTitle,
   recommendSubtitle,
+  recommendLoading,
+  recommendFailed,
   radarPlaylists,
   load: loadDiscover,
+  refreshRecommend,
+  deactivate: deactivateDiscover,
 } = useHomeDiscover();
+const seedRecommend = useSeedRecommend();
+const {
+  seed,
+  tracks: seedTracks,
+  loading: seedLoading,
+  failed: seedFailed,
+  noSeed,
+} = seedRecommend;
+
+const seedStatus = computed(() => {
+  if (seedLoading.value) return "common.loading";
+  if (seedFailed.value) return "home.seed.failed";
+  if (noSeed.value) return seed.value ? "home.seed.noOtherSeed" : "home.seed.noSeed";
+  if (!seed.value) return "home.seed.hint";
+  return seedTracks.value.length ? "" : "home.seed.empty";
+});
 
 onMounted(() => {
   void loadHeader();
   void loadHero();
   void loadContinue();
+});
+
+onActivated(() => {
   void loadDiscover();
+  seedRecommend.activate();
+});
+onDeactivated(() => {
+  deactivateDiscover();
+  seedRecommend.deactivate();
 });
 
 /** 拼接歌手名 */
@@ -65,7 +94,8 @@ const openPlaylist = (item: CoverItem): void => {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto [scrollbar-gutter:stable]">
+  <!-- 首页滚动由 MainLayout 的 main 统一保存和恢复 -->
+  <div class="min-h-full">
     <div
       class="mx-auto flex max-w-[1400px] flex-col gap-6 px-6 pt-6"
       :class="isFloatingBar ? 'pb-28' : 'pb-10'"
@@ -218,12 +248,35 @@ const openPlaylist = (item: CoverItem): void => {
         </div>
       </section>
       <!-- 推荐歌单 / 专属歌单 -->
-      <section v-if="recommendPlaylists.length > 0" class="flex flex-col gap-3">
-        <div>
-          <h3 class="text-lg font-semibold text-on-surface">{{ recommendTitle }}</h3>
-          <p class="mt-0.5 text-xs text-on-surface-variant/50">{{ recommendSubtitle }}</p>
+      <section class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h3 class="text-lg font-semibold text-on-surface">{{ recommendTitle }}</h3>
+            <p class="mt-0.5 text-xs text-on-surface-variant/50">{{ recommendSubtitle }}</p>
+          </div>
+          <SButton
+            variant="secondary"
+            size="small"
+            :loading="recommendLoading"
+            @click="refreshRecommend"
+          >
+            <template #icon><IconLucideRefreshCw /></template>
+            {{ t("home.recommend.refresh") }}
+          </SButton>
         </div>
-        <CoverList :items="recommendPlaylists" :virtual="false" :gap="16" @click="openPlaylist" />
+        <p v-if="recommendFailed" class="text-sm text-on-surface-variant" role="status">
+          {{ t("home.recommend.failed") }}
+        </p>
+        <CoverList
+          v-if="recommendPlaylists.length"
+          :items="recommendPlaylists"
+          :virtual="false"
+          :gap="16"
+          @click="openPlaylist"
+        />
+        <p v-else-if="!recommendFailed" class="py-3 text-sm text-on-surface-variant" role="status">
+          {{ t(recommendLoading ? "common.loading" : "home.recommend.empty") }}
+        </p>
       </section>
       <!-- 雷达歌单 -->
       <section v-if="radarPlaylists.length > 0" class="flex flex-col gap-3">
@@ -232,6 +285,66 @@ const openPlaylist = (item: CoverItem): void => {
           <p class="mt-0.5 text-xs text-on-surface-variant/50">{{ t("home.radar.subtitle") }}</p>
         </div>
         <CoverList :items="radarPlaylists" :virtual="false" :gap="16" @click="openPlaylist" />
+      </section>
+      <!-- 放在歌单后方，按需加载时不推移已有歌单 -->
+      <section class="flex flex-col gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="min-w-0 break-words text-lg font-semibold text-on-surface">
+            {{ seed ? t("home.seed.title", { song: seed.title }) : t("home.seed.heading") }}
+          </h3>
+          <SButton
+            v-if="seedTracks.length"
+            variant="secondary"
+            size="small"
+            :disabled="seedLoading"
+            @click="seedRecommend.play"
+          >
+            <template #icon><IconLucidePlay /></template>
+            {{ t("home.seed.play") }}
+          </SButton>
+          <div class="ml-auto flex flex-wrap gap-2">
+            <SButton
+              v-if="seedFailed"
+              variant="text"
+              size="small"
+              @click="seedRecommend.load('retry')"
+            >
+              {{ t("common.retry") }}
+            </SButton>
+            <SButton
+              variant="secondary"
+              size="small"
+              :loading="seedLoading"
+              @click="seedRecommend.load('next')"
+            >
+              <template #icon><IconLucideRefreshCw /></template>
+              {{ t(seed ? "home.seed.next" : "home.seed.discover") }}
+            </SButton>
+          </div>
+        </div>
+        <p v-if="seedStatus" class="text-sm text-on-surface-variant" role="status">
+          {{ t(seedStatus) }}
+        </p>
+        <ul v-if="seedTracks.length" class="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <li v-for="track in seedTracks" :key="track.id" class="min-w-0">
+            <SButton
+              block
+              variant="ghost"
+              size="auto"
+              class="gap-3 p-2 text-left"
+              :disabled="seedLoading"
+              @click="player.playNow(track)"
+            >
+              <SImg :src="track.cover" alt="" class="size-11 shrink-0 rounded-lg" />
+              <span class="min-w-0">
+                <span class="block truncate text-sm font-medium">{{ track.title }}</span>
+                <span class="block truncate text-xs text-on-surface-variant">
+                  {{ artistName(track) }}
+                </span>
+              </span>
+            </SButton>
+          </li>
+        </ul>
       </section>
     </div>
   </div>

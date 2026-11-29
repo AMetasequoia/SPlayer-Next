@@ -93,6 +93,80 @@ describe("首页精简后的推荐加载", () => {
     expect(home.radarPlaylists.value).toEqual([]);
   });
 
+  it("缓存过期只在再次激活时检查，不靠定时器刷新", async () => {
+    let now = new Date(2030, 0, 5, 12, 0).getTime();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { useHomeDiscover } = await import("./useHomeDiscover");
+    const home = scope.run(useHomeDiscover)!;
+    await home.load();
+    home.deactivate();
+    now += 29 * 60 * 1000;
+    await home.load();
+    expect(mocks.recommend).toHaveBeenCalledTimes(1);
+    home.deactivate();
+    now += 60 * 1000;
+    await nextTick();
+    expect(mocks.recommend).toHaveBeenCalledTimes(1);
+    await home.load();
+    expect(mocks.recommend).toHaveBeenCalledTimes(2);
+  });
+
+  it("跨本地日期时即使未满半小时也刷新推荐，不重拉仍新鲜的雷达", async () => {
+    let now = new Date(2030, 0, 5, 23, 59).getTime();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { useHomeDiscover } = await import("./useHomeDiscover");
+    const home = scope.run(useHomeDiscover)!;
+    await home.load();
+    home.deactivate();
+    now += 2 * 60 * 1000;
+    await home.load();
+    expect(mocks.recommend).toHaveBeenCalledTimes(2);
+    expect(mocks.radar).toHaveBeenCalledTimes(1);
+  });
+
+  it("手动刷新在途去重，只刷新专属歌单，失败保留之前成功的卡片", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { useHomeDiscover } = await import("./useHomeDiscover");
+    const home = scope.run(useHomeDiscover)!;
+    await home.load();
+    let fail!: (error: Error) => void;
+    mocks.recommend.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const request = home.refreshRecommend();
+    await home.refreshRecommend();
+    expect(home.recommendLoading.value).toBe(true);
+    expect(home.recommendPlaylists.value).toEqual([item]);
+    expect(mocks.recommend).toHaveBeenCalledTimes(2);
+    fail(new Error("offline"));
+    await request;
+    expect(home.recommendFailed.value).toBe(true);
+    expect(home.recommendPlaylists.value).toEqual([item]);
+    const updated = { ...item, id: "new" };
+    mocks.recommend.mockResolvedValueOnce([updated]);
+    await home.refreshRecommend();
+    expect(home.recommendPlaylists.value).toEqual([updated]);
+    expect(home.recommendFailed.value).toBe(false);
+    expect(mocks.radar).toHaveBeenCalledTimes(1);
+  });
+
+  it("离开首页后切换账号不请求，返回前清除上个账号的状态", async () => {
+    const { useHomeDiscover } = await import("./useHomeDiscover");
+    const home = scope.run(useHomeDiscover)!;
+    await home.load();
+    home.deactivate();
+    mocks.user.profile = null;
+    expect(home.recommendPlaylists.value).toEqual([]);
+    expect(home.radarPlaylists.value).toEqual([]);
+    await home.refreshRecommend();
+    expect(mocks.recommend).toHaveBeenCalledTimes(1);
+    await home.load();
+    expect(mocks.recommend).toHaveBeenLastCalledWith(false);
+    expect(mocks.radar).toHaveBeenCalledTimes(1);
+  });
+
   it("卸载后迟到的请求不会发布推荐或写入跨页面缓存", async () => {
     let finish!: (items: CoverItem[]) => void;
     mocks.recommend.mockReturnValueOnce(
