@@ -674,7 +674,7 @@
     }
   },
   "wiki": {
-    "title": "Music Encyclopedia",
+    "title": "Song Wiki",
     "play": "Play",
     "story": "Your Music Story",
     "firstListen": "First Encounter",
@@ -689,7 +689,7 @@
     "similarSongs": "Similar Songs",
     "preview": "Sheet Music Preview",
     "noPreview": "No preview available",
-    "empty": "No additional encyclopedia information",
+    "empty": "No additional wiki information",
     "loadFailed": "Could not load song information. Please try again",
     "partialFailure": "Some information could not be loaded. Available content is shown",
     "sheetFailed": "Could not load sheet music. Please try again"
