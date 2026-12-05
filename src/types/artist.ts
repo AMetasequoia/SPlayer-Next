@@ -12,6 +12,8 @@ export interface CoverItem {
   subtitle?: string;
   /** 歌曲数量 */
   trackCount: number;
+  /** 发行年份（专辑卡片用） */
+  year?: number;
 }
 
 /** 歌手详情 */

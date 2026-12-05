@@ -224,12 +224,15 @@ const tabs = computed(() => {
   return items;
 });
 
+/** 专辑卡片副标题：发行年份 + 曲目数，缺失项不留空分隔符 */
 const albumItems = computed<CoverItem[]>(() => {
   if (!artist.value?.albums.length) return [];
-  return artist.value.albums.map((item) => ({
-    ...item,
-    subtitle: t("common.totalSongs", { count: item.trackCount }),
-  }));
+  return artist.value.albums.map((item) => {
+    const count = item.trackCount
+      ? t("artist.albumSongs", { count: item.trackCount }, item.trackCount)
+      : "";
+    return { ...item, subtitle: [item.year, count].filter(Boolean).join(" · ") };
+  });
 });
 </script>
 

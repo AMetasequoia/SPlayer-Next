@@ -2521,7 +2521,8 @@
     "label": "艺术家",
     "songs": "歌曲",
     "totalArtists": "共 {count} 位",
-    "albums": "专辑"
+    "albums": "专辑",
+    "albumSongs": "{count} 首"
   },
   "album": {
     "label": "专辑"

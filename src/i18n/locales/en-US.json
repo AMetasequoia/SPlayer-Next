@@ -2521,7 +2521,8 @@
     "label": "Artists",
     "songs": "Songs",
     "totalArtists": "{count} artists",
-    "albums": "Albums"
+    "albums": "Albums",
+    "albumSongs": "{count} song | {count} songs"
   },
   "album": {
     "label": "Albums"
