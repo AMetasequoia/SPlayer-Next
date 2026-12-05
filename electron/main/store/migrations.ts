@@ -29,8 +29,24 @@ export const migrations: Migration[] = [
     },
   },
   {
-    // 仅迁移旧默认退出键，保留自定义绑定和已有 Esc 用途
+    // 本地 TTML 歌词库扩展为通用歌词库：单目录改为多目录，旧开关改名
     version: 3,
+    migrate: (data) => {
+      const localLyric = data.localLyric as typeof data.localLyric & {
+        repoDir?: string;
+        enableLocalTTMLOverride?: boolean;
+      };
+      if (localLyric.repoDir) localLyric.repoDirs = [localLyric.repoDir];
+      if (localLyric.enableLocalTTMLOverride !== undefined) {
+        localLyric.enableLocalLyricOverride = localLyric.enableLocalTTMLOverride;
+      }
+      delete localLyric.repoDir;
+      delete localLyric.enableLocalTTMLOverride;
+    },
+  },
+  {
+    // 仅迁移旧默认退出键，保留自定义绑定和已有 Esc 用途
+    version: 4,
     migrate: (data) => {
       const bindings = data.hotkeys.bindings;
       const closePlayer = bindings["view.closePlayer"];

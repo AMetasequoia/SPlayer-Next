@@ -283,9 +283,10 @@
     "error": {
       "unsupported": "System audio capture is not supported on this platform",
       "no-device": "No audio input device found",
-      "permission-denied": "Microphone permission denied, please grant access in system settings",
+      "permission-denied": "Allow SPlayer to record {source} in system settings",
       "capture-failed": "Audio capture failed",
       "silent-input": "No sound detected, please check audio output",
+      "silent-system-mac": "No system audio detected. Play audio in another app and allow SPlayer to record system audio in System Settings under Privacy & Security",
       "network": "Matching service unavailable, please try again later",
       "afp-unavailable": "Audio fingerprint library unavailable",
       "unknown": "Recognition failed, please try again"
@@ -590,6 +591,7 @@
     "size": "Size",
     "duration": "Duration",
     "noResults": "No matching songs",
+    "explicitTagLabel": "Explicit content",
     "sort": {
       "mode": "Sort Mode",
       "order": "Sort Order",
@@ -865,7 +867,7 @@
       "audioSource": "Audio Source",
       "scrobble": "Scrobble",
       "lyricContent": "Lyric Content",
-      "lyricTTML": "TTML Lyrics",
+      "lyricExtensions": "Lyric Extensions",
       "lyricExclude": "Metadata Stripping",
       "lyricGeneral": "Content & Style",
       "lyricDisplay": "Display Effects",
@@ -957,6 +959,10 @@
     "hideQualityTag": {
       "label": "Hide Quality Tag",
       "description": "Don't show quality tags in song list"
+    },
+    "hideExplicitTag": {
+      "label": "Hide Explicit Tag",
+      "description": "Don't show Explicit tags"
     },
     "showSubtitle": {
       "label": "Show Subtitle",
@@ -1489,6 +1495,12 @@
       "label": "Double Line",
       "description": "Show current and next line together"
     },
+    "desktopLyricOrientation": {
+      "label": "Orientation",
+      "description": "Switch desktop lyric between horizontal and vertical layout",
+      "horizontal": "Horizontal",
+      "vertical": "Vertical"
+    },
     "desktopLyricAlign": {
       "label": "Alignment",
       "description": "Horizontal alignment of lyric text",
@@ -1690,7 +1702,7 @@
       "description": "Select the rendering engine for fluid animation background",
       "mesh": "Mesh Gradient Renderer",
       "isolation": "Isolation Renderer",
-      "pixi": "PixiJS Renderer"
+      "titanium": "Titanium Renderer"
     },
     "playerBgFlowSpeed": {
       "label": "Flow Speed",
@@ -1711,6 +1723,32 @@
     "playerBgBeat": {
       "label": "Beat Pulse",
       "description": "Make the fluid background pulse with the low-frequency beat of the music"
+    },
+    "playerBgTitaniumPaletteAlgorithm": {
+      "label": "Palette Algorithm",
+      "auto": "Auto (K-Means / Octree)",
+      "kmeans": "K-Means",
+      "octtree": "Octree"
+    },
+    "playerBgTitaniumGrain": {
+      "label": "Grain Strength"
+    },
+    "playerBgTitaniumSparkle": {
+      "label": "Sparkle Strength"
+    },
+    "playerBgTitaniumSheen": {
+      "label": "Metallic Sheen"
+    },
+    "playerBgTitaniumMetalness": {
+      "label": "Metalness"
+    },
+    "playerBgTitaniumCrestShiftMs": {
+      "label": "Crest Shift Duration",
+      "description": "Duration of the crest shift when the cover changes (ms)"
+    },
+    "playerBgTitaniumDithering": {
+      "label": "Dithering",
+      "description": "Add very faint noise to remove banding caused by grain"
     },
     "playerLayout": {
       "label": "Player Layout",
@@ -2263,16 +2301,16 @@
       "label": "Plugin Manager",
       "description": "Import, enable, or uninstall extension scripts"
     },
-    "enableLocalTTMLOverride": {
-      "label": "Enable Local TTML Library",
-      "description": "Match .ttml in a chosen folder by song metadata; takes priority over online lyrics when found"
+    "enableLocalLyricOverride": {
+      "label": "Enable Local Lyrics Library",
+      "description": "Match lyric files in the chosen folders by song metadata or the song ID in the file name; takes priority over online lyrics when found"
     },
-    "localLyricRepoDir": {
-      "label": "Library Folder",
-      "description": "Choose a folder containing TTML lyrics; the app searches it by metadata",
-      "choose": "Choose",
-      "clear": "Clear",
-      "unset": "Not set"
+    "localLyricRepoDirs": {
+      "label": "Library Folders",
+      "description": "Choose folders containing lyric files (.ttml / .lrc / .lys / .ass / .srt); scans recursively by metadata, or by \"songID.ext\" / \"prefix.songID.ext\" to match online music platform song IDs",
+      "choose": "Add Folder",
+      "clear": "Remove",
+      "unset": "No folder added"
     },
     "fileCacheManager": {
       "label": "Cache Manager",
@@ -2369,7 +2407,7 @@
     },
     "downloadEmbedMeta": {
       "label": "Embed Metadata",
-      "description": "Write title, artist, and album into file tags"
+      "description": "Write title, artist, album, track/disc number, year, genre, etc. into file tags"
     },
     "downloadEmbedLyric": {
       "label": "Embed Lyrics",
@@ -2532,6 +2570,7 @@
     "FILE_NOT_SELECTED": "No file selected",
     "NETWORK_ERROR": "Failed to reach audio source, check network or try another",
     "NETWORK_TIMEOUT": "Audio source timed out, check network or try another",
+    "PLAYBACK_FAILED": "Playback couldn't continue",
     "URL_RESOLVE_FAILED": "Failed to get playback URL",
     "NO_PLUGIN_AVAILABLE": "No music source plugin available",
     "NETEASE_LOGIN_EXPIRED": "Login expired; switched to guest mode",

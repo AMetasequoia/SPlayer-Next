@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   transition: vi.fn(),
   load: vi.fn(),
   stop: vi.fn(),
+  pauseImmediately: vi.fn(),
   seek: vi.fn(),
   metadata: vi.fn(),
   prepareTransition: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   streamingStart: vi.fn(),
   streamingStop: vi.fn(),
   mediaEvent: (_event: { type: string; positionMs?: number }) => {},
+  sendToMain: vi.fn(),
   scrobbleRestart: vi.fn(),
   lastfmRestart: vi.fn(),
 }));
@@ -36,11 +38,14 @@ vi.mock("@main/services/engine", () => {
     load: mocks.load,
     stop: mocks.stop,
     pause: vi.fn(),
+    pauseImmediately: mocks.pauseImmediately,
+    setOutputDevice: vi.fn(),
     seek: mocks.seek,
     getDuration: () => 10,
     getPosition: () => 5,
     getSpeed: () => 1,
     getVolume: () => 1,
+    getPlaybackGeneration: () => 1,
     getCoverRaw: () => null,
     getStatus: () => ({ state: "playing" }),
     onEvent: (callback: typeof mocks.nativeEvent) => {
@@ -56,7 +61,12 @@ vi.mock("@main/services/engine", () => {
   };
 });
 vi.mock("@main/services/playerControl", () => ({
-  playerControl: { syncQueueIndex: vi.fn() },
+  playerControl: {
+    syncQueueIndex: vi.fn(),
+    play: () => mocks.sendToMain("player:event", { type: "play" }),
+    pause: () => mocks.sendToMain("player:event", { type: "pause" }),
+    stop: () => mocks.sendToMain("player:event", { type: "stop" }),
+  },
 }));
 vi.mock("@main/services/playerPreload", () => ({
   prepareNextTrack: vi.fn(),
@@ -82,10 +92,14 @@ vi.mock("@main/services/nowPlaying", () => ({
 }));
 vi.mock("@main/services/device", () => ({
   cancelPendingReinit: vi.fn(),
+  pauseForDeviceSwitch: (player: { pauseImmediately: () => void }) => {
+    player.pauseImmediately();
+    mocks.sendToMain("player:event", { type: "pause" });
+  },
   startDeviceMonitoring: vi.fn(),
   stopDeviceMonitoring: vi.fn(),
 }));
-vi.mock("@main/utils/broadcast", () => ({ sendToMain: vi.fn() }));
+vi.mock("@main/utils/broadcast", () => ({ sendToMain: mocks.sendToMain }));
 vi.mock("@main/server/broadcast", () => ({ wsBroadcast: vi.fn() }));
 vi.mock("@main/utils/encoding", () => ({}));
 vi.mock("@main/utils/protocol", () => ({ toCacheUrl: () => undefined }));
@@ -168,14 +182,14 @@ describe("交接响应的主进程竞态保护", () => {
     "原生 %s 状态同步到灵动岛",
     (state) => {
       mocks.created[0]();
-      mocks.nativeEvent({ type: "stateChanged", state });
+      mocks.nativeEvent({ type: "stateChanged", state, generation: 1 });
       expect(mocks.dynamicIslandState).toHaveBeenCalledWith(state);
     },
   );
 
   it("曲目结束和引擎重置也同步灵动岛状态", () => {
     mocks.created[0]();
-    mocks.nativeEvent({ type: "ended" });
+    mocks.nativeEvent({ type: "ended", generation: 1 });
     expect(mocks.dynamicIslandState).toHaveBeenLastCalledWith("stopped", true);
     mocks.reset.forEach((callback) => callback());
     expect(mocks.dynamicIslandState).toHaveBeenLastCalledWith("idle");
@@ -186,17 +200,18 @@ describe("交接响应的主进程竞态保护", () => {
     expect(mocks.dynamicIslandState).toHaveBeenLastCalledWith("stopped", true);
     await invoke("player:stop");
     expect(mocks.dynamicIslandState).toHaveBeenLastCalledWith("stopped", false);
-    mocks.mediaEvent({ type: "Stop" });
-    expect(mocks.dynamicIslandState).toHaveBeenLastCalledWith("stopped", false);
   });
 
-  it("切歌间隙没有原生暂停事件也立即同步隐藏，包括系统暂停", async () => {
+  it("渲染端暂停立即同步隐藏，系统暂停交给渲染端后再同步", async () => {
+    const { sendToMain } = await import("@main/utils/broadcast");
     mocks.created[0]();
-    mocks.nativeEvent({ type: "ended" });
+    mocks.nativeEvent({ type: "ended", generation: 1 });
     await invoke("player:pause");
     expect(mocks.dynamicIslandState).toHaveBeenLastCalledWith("paused");
+    mocks.dynamicIslandState.mockClear();
     mocks.mediaEvent({ type: "Pause" });
-    expect(mocks.dynamicIslandState).toHaveBeenLastCalledWith("paused");
+    expect(sendToMain).toHaveBeenCalledWith("player:event", { type: "pause" });
+    expect(mocks.dynamicIslandState).not.toHaveBeenCalled();
   });
 
   it("当前音源加载失败清除灵动岛的切歌保留状态", async () => {
@@ -220,6 +235,15 @@ describe("交接响应的主进程竞态保护", () => {
     reject(new Error("decode failed"));
     await pending;
     expect(mocks.dynamicIslandState).not.toHaveBeenCalled();
+  });
+
+  it("按设置切换设备时立即暂停并通知正在换源的播放器", async () => {
+    const { sendToMain } = await import("@main/utils/broadcast");
+    expect(await invoke("player:setOutputDevice", "speakers", false)).toEqual({ success: true });
+    expect(sendToMain).not.toHaveBeenCalled();
+    expect(await invoke("player:setOutputDevice", "headphones", true)).toEqual({ success: true });
+    expect(mocks.pauseImmediately).toHaveBeenCalledOnce();
+    expect(sendToMain).toHaveBeenCalledWith("player:event", { type: "pause" });
   });
 
   it.each(["停止", "跳转", "重置", "加载新曲", "系统停止", "系统跳转"])(
@@ -301,7 +325,7 @@ describe("交接响应的主进程竞态保护", () => {
     expect(await invoke("player:load", "streaming://server/song", { meta: track })).toMatchObject({
       success: true,
     });
-    expect(mocks.load).toHaveBeenCalledWith("https://server/audio", true, undefined);
+    expect(mocks.load).toHaveBeenCalledWith("https://server/audio", true, undefined, undefined);
     expect(mocks.streamingStart).toHaveBeenCalledWith(
       track,
       { url: "https://server/audio", sessionId: "new-play" },
@@ -341,12 +365,25 @@ describe("交接响应的主进程竞态保护", () => {
     ["[NetworkUnreachable] connection refused", "NETWORK_ERROR"],
     ["[Device] output unavailable", "DEVICE_NOT_FOUND"],
     ["[Cancelled] superseded", "LOAD_SUPERSEDED"],
-    ["unclassified remote error", "NETWORK_ERROR"],
+    ["[HttpStatus:403] rejected by CDN", "PLAYBACK_FAILED"],
+    ["[NetworkTimeout] reconnect exhausted", "NETWORK_TIMEOUT"],
+    ["unclassified remote error", "UNKNOWN"],
   ])("远程音源保留原生错误分类 %s", async (message, error) => {
     mocks.load.mockRejectedValueOnce(new Error(message));
-    expect(await invoke("player:load", "https://music/song.flac", {})).toEqual({
+    expect(await invoke("player:load", "https://music/song.flac", {})).toMatchObject({
       success: false,
       error,
     });
+  });
+
+  it("已知地址过期时定位直接要求换址，不调用旧音源", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    await invoke("player:load", "https://music/song.flac", { refreshAt: 2000 });
+    clock.mockReturnValue(2000);
+    expect(await invoke("player:seek", 0, true)).toMatchObject({
+      success: false,
+      error: "MEDIA_URL_EXPIRED",
+    });
+    expect(mocks.seek).not.toHaveBeenCalled();
   });
 });

@@ -3,7 +3,7 @@ import { defaultSystemConfig } from "@shared/defaults/settings";
 import { migrations } from "./migrations";
 import { deepMerge } from "./utils";
 
-const migrate = migrations.find((migration) => migration.version === 3)!.migrate;
+const migrate = migrations.find((migration) => migration.version === 4)!.migrate;
 
 describe("播放界面 Esc 默认键迁移", () => {
   it("新配置默认使用 Esc，旧默认 Ctrl/Cmd+Esc 自动迁移", () => {

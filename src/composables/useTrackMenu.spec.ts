@@ -100,12 +100,12 @@ describe("音乐百科菜单入口", () => {
 
 describe("云盘纠正菜单入口", () => {
   it("云盘歌曲提供纠正入口，选中后传递完整身份而不直接写入账号", async () => {
-    const onMatchCloud = vi.fn();
-    const menu = useTrackMenu(shallowRef(track), { collectionType: "cloud", onMatchCloud });
+    const onCloudMatch = vi.fn();
+    const menu = useTrackMenu(shallowRef(track), { collectionType: "cloud", onCloudMatch });
 
-    expect(menu.items.value.find((item) => item.key === "matchCloud")?.show).toBe(true);
-    await menu.handleSelect("matchCloud");
-    expect(onMatchCloud).toHaveBeenCalledExactlyOnceWith(track);
+    expect(menu.items.value.find((item) => item.key === "cloudMatch")?.show).toBe(true);
+    await menu.handleSelect("cloudMatch");
+    expect(onCloudMatch).toHaveBeenCalledExactlyOnceWith(track);
   });
 
   it.each<{
@@ -123,9 +123,9 @@ describe("云盘纠正菜单入口", () => {
   ])("不对不适用的歌曲或视图提供纠正入口：%j", ({ source, cloud, collectionType, callback }) => {
     const menu = useTrackMenu(shallowRef({ ...track, source, cloud }), {
       collectionType,
-      onMatchCloud: callback ? vi.fn() : undefined,
+      onCloudMatch: callback ? vi.fn() : undefined,
     });
 
-    expect(menu.items.value.find((item) => item.key === "matchCloud")?.show).toBe(false);
+    expect(menu.items.value.find((item) => item.key === "cloudMatch")?.show).toBe(false);
   });
 });
