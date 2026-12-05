@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import type { ArtistProfile, CoverItem } from "@/types/artist";
+import en from "@/i18n/locales/en-US.json";
 import zh from "@/i18n/locales/zh-CN.json";
 import ArtistPage from "./Artist.vue";
 
@@ -41,13 +42,19 @@ const track = { id: "t", source: "netease" as const, title: "歌曲", artists: [
 let wrapper: VueWrapper;
 
 /** 挂载歌手页，用显示标题与副标题的封面列表桩校验卡片文案 */
-const start = (profile: ArtistProfile): void => {
+const start = (profile: ArtistProfile, locale = "zh-CN"): void => {
   mocks.loadArtist.mockImplementation(async (_source, _id, options) => {
     options.onUpdate(profile);
   });
   wrapper = mount(ArtistPage, {
     global: {
-      plugins: [createI18n({ legacy: false, locale: "zh-CN", messages: { "zh-CN": zh } })],
+      plugins: [
+        createI18n({
+          legacy: false,
+          locale,
+          messages: { "zh-CN": zh, "en-US": en },
+        }),
+      ],
       config: { warnHandler: () => {} },
       stubs: {
         CoverList: {
@@ -105,5 +112,25 @@ describe("歌手页专辑卡片", () => {
     const text = wrapper.get("[data-album]").text();
     expect(text).toBe("专辑 d|");
     expect(text).not.toContain("·");
+  });
+
+  it("英文界面按单复数显示", async () => {
+    start(
+      {
+        id: "1",
+        name: "歌手",
+        source: "netease",
+        trackCount: 1,
+        albumCount: 2,
+        tracks: [track],
+        albums: [album("a", 2024, 1), album("b", 2024, 12)],
+      },
+      "en-US",
+    );
+    await flushPromises();
+    expect(wrapper.findAll("[data-album]").map((row) => row.text())).toEqual([
+      "专辑 a|2024 · 1 song",
+      "专辑 b|2024 · 12 songs",
+    ]);
   });
 });
